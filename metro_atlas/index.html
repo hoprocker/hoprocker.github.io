@@ -66,6 +66,7 @@ th button[title] { text-decoration: underline dotted; text-underline-offset: 3px
 td { border-top: 1px solid var(--line); padding: 6px 6px; text-align: center; vertical-align: middle }
 tbody tr { cursor: pointer } tbody tr:hover td { background: var(--tint) } tbody tr.sel td { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--sel) 12%, transparent) }
 td.h { color: var(--chip-ink); font-weight: 600; min-width: 42px } td.na { color: var(--muted); background: transparent }
+table.many { font-size: .8rem } table.many th, table.many td { padding-inline: 4px } table.many2 { font-size: .74rem } table.many2 th, table.many2 td { padding-inline: 2px } table.many2 th { font-size: .62rem; letter-spacing: .03em } table.many2 td.h { min-width: 34px } table.many2 td.nm span { font-size: .7rem }
 td.nm b { display: block } td.nm span { color: var(--muted); font-size: .78rem }
 .pk span { display: block; border-radius: 3px; margin: 1px 0; font-weight: 600; color: var(--chip-ink); font-size: .78rem } .pk span.na { color: var(--muted) }
 .more { display: flex; justify-content: center }
@@ -335,10 +336,13 @@ function card0(el, t) {
 }
 
 /* table */
-var COLS = [['nm', 'Neighborhood', null, 'l', function (t) { return t.n.toLowerCase(); }], ['v', 'Home value', null, '', function (t) { return t.v == null ? -1 : t.v; }],
-  ['score', 'Score', 'rank in metro', '', function (t) { return t.s == null ? -1 : t.s; }], ['c4', 'Schools', 'test scores', '', function (t) { return t.q[4] == null ? -1 : t.q[4]; }],
-  ['gr', 'Growth', 'schools', '', function (t) { return t.q[9] == null ? -1 : t.q[9]; }], ['pk', 'Pre-K', 'play · top', '', function (t) { return t.q[7] == null ? -1 : t.q[7]; }],
-  ['k8', 'K–8', 'hands-on', '', function (t) { return t.q[10] == null ? -1 : t.q[10]; }], ['c6', 'Core', 'walkable', '', function (t) { return t.q[6]; }]];
+/* table columns: the three fixed ones, then one per criterion you have weighted, in the weights panel's order */
+var BASE = [['nm', 'Neighborhood', null, 'l', function (t) { return t.n.toLowerCase(); }], ['v', 'Home value', null, '', function (t) { return t.v == null ? -1 : t.v; }],
+  ['score', 'Score', 'rank in metro', '', function (t) { return t.s == null ? -1 : t.s; }]];
+var CC = [['Music', 'venues'], ['Mountains', 'nearby'], ['Parks', 'and shore'], ['Quiet', ''], ['Schools', 'test scores'], ['Climate', 'risk'], ['Core', 'walkable'],
+  ['Pre-K', 'play-based'], ['Pre-K', 'top-rated'], ['Growth', 'schools'], ['K–8', 'hands-on'], ['Trees', 'cover']];
+var LEGACY = { c4: 'q4', gr: 'q9', pk: 'q7', k8: 'q10', c6: 'q6' }; if (LEGACY[S.sort]) S.sort = LEGACY[S.sort];
+function cols() { return BASE.concat(CC.map(function (c, i) { return S.w[i] ? ['q' + i, c[0], c[1], '', function (t) { return t.q[i] == null ? -1 : t.q[i]; }, i] : null; }).filter(Boolean)); }
 var tbl = document.getElementById('t'), qEl = document.getElementById('q'), moreB = document.getElementById('more'), all = false;
 qEl.addEventListener('input', function () { all = false; render(); });
 moreB.addEventListener('click', function () { all = true; render(); });
@@ -348,17 +352,18 @@ tbl.addEventListener('click', function (e) {
 });
 function cell(v) { return v == null ? '<td class="h na">–</td>' : '<td class="h" style="background:' + col(v / 1000) + '">' + Math.round(v / 10) + '</td>'; }
 function render() {
-  var c = COLS.filter(function (x) { return x[0] === S.sort; })[0] || COLS[2], f = qEl.value.trim().toLowerCase();
+  var COLS = cols(), c = COLS.filter(function (x) { return x[0] === S.sort; })[0], f = qEl.value.trim().toLowerCase();
+  if (!c) { c = COLS[2]; S.sort = 'score'; S.dir = -1; }
+  var nc = COLS.length - 3; tbl.className = nc > 9 ? 'many2' : nc > 6 ? 'many' : '';
   var L = T.filter(function (t) { return t.r === S.r && inB(t) && (!f || (t.n + ' ' + t.c + ' ' + t.k).toLowerCase().indexOf(f) >= 0); });
   L.sort(function (a, b) { var x = c[4](a), y = c[4](b); return (x < y ? -1 : x > y ? 1 : 0) * S.dir || (b.s || 0) - (a.s || 0); });
   var shown = all ? L : L.slice(0, 60);
   tbl.innerHTML = '<thead><tr>' + COLS.map(function (x) { return '<th scope="col" class="' + x[3] + '"' + (S.sort === x[0] ? ' aria-sort="' + (S.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button type="button" data-k="' + x[0] + '">' + x[1] + (x[2] ? '<small>' + x[2] + '</small>' : '') + '</button></th>'; }).join('') + '</tr></thead><tbody>' +
     (shown.length ? shown.map(function (t) {
-      var pk = '<td class="pk">' + [t.q[7], t.q[8]].map(function (v) { return v == null ? '<span class="na">–</span>' : '<span style="background:' + col(v / 1000) + '">' + Math.round(v / 10) + '</span>'; }).join('') + '</td>';
       return '<tr data-id="' + t.id + '"' + (t.id === S.sel ? ' class="sel"' : '') + '><td class="l nm"><b>' + esc(t.n) + '</b><span>' + esc(t.c) + ' · ' + esc(t.k) + (t.e ? '' : ' · out of budget') + '</span></td><td>' + money(t.v) + '</td>' +
         (t.s == null ? '<td class="h na">–</td>' : '<td class="h" style="background:' + col(t.sn) + '"><b>' + t.s.toFixed(2) + '</b><br><span style="font-size:.7rem">' + (t.rk ? ord(t.rk) : '–') + '</span></td>') +
-        cell(t.q[4]) + cell(t.q[9]) + pk + cell(t.q[10]) + cell(t.q[6]) + '</tr>'; }).join('') : '<tr><td colspan="8" style="padding:24px;color:var(--muted)">No neighborhoods match that search.</td></tr>') + '</tbody>';
-  document.getElementById('count').innerHTML = 'Showing <b>' + shown.length + '</b> of ' + L.length + ' neighborhoods in the ' + RG[S.r].label + ' area' + (S.b ? ' that fit the budget' : '') + (vmax(S.vi) ? ' valued at ' + vlab(S.vi) + ' or less' : '') + ', sorted by ' + c[1].toLowerCase() + '.';
+        COLS.slice(3).map(function (x) { return cell(t.q[x[5]]); }).join('') + '</tr>'; }).join('') : '<tr><td colspan="' + COLS.length + '" style="padding:24px;color:var(--muted)">No neighborhoods match that search.</td></tr>') + '</tbody>';
+  document.getElementById('count').innerHTML = 'Showing <b>' + shown.length + '</b> of ' + L.length + ' neighborhoods in the ' + RG[S.r].label + ' area' + (S.b ? ' that fit the budget' : '') + (vmax(S.vi) ? ' valued at ' + vlab(S.vi) + ' or less' : '') + ', sorted by ' + (c[2] && c[5] != null ? c[1] + ' (' + c[2] + ')' : c[1]).toLowerCase() + '. Criteria with zero weight have no column.';
   moreB.hidden = all || L.length <= 60; moreB.textContent = 'Show all ' + L.length;
 }
 /* go to a place: Enter in the search bar does what clicking the neighborhood on the map does */
